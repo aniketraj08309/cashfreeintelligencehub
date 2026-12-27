@@ -1,0 +1,83 @@
+name: Cashfree Hub Scheduled Automation
+
+on:
+  schedule:
+    # Runs daily at 03:30 UTC (09:00 IST) to re-index Knowledge Base and sync Supabase
+    - cron: '30 3 * * *'
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'Automation task to run'
+        required: true
+        default: 'reindex_knowledge'
+        type: choice
+        options:
+          - reindex_knowledge
+          - sync_supabase
+          - run_workflow
+      workflow_id:
+        description: 'Built-in AI workflow (used when action is run_workflow)'
+        required: false
+        default: 'wf-doc-enablement'
+        type: choice
+        options:
+          - wf-product-gtm
+          - wf-doc-enablement
+          - wf-launch-calendar
+      input_summary:
+        description: 'Brief context for AI workflow run (optional)'
+        required: false
+        default: 'Scheduled Cashfree Knowledge Base digest and enablement draft'
+        type: string
+
+permissions: {}
+
+jobs:
+  trigger-hub-automation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Validate secrets and trigger Hub endpoint
+        env:
+          HUB_APP_URL: ${{ secrets.HUB_APP_URL }}
+          AUTOMATION_CRON_SECRET: ${{ secrets.AUTOMATION_CRON_SECRET }}
+          ACTION: ${{ github.event_name == 'schedule' && 'reindex_knowledge' || inputs.action }}
+          WORKFLOW_ID: ${{ inputs.workflow_id || 'wf-doc-enablement' }}
+          INPUT_SUMMARY: ${{ inputs.input_summary || 'Scheduled automation run from GitHub Actions' }}
+        run: |
+          set -euo pipefail
+
+          if [[ -z "${HUB_APP_URL}" || -z "${AUTOMATION_CRON_SECRET}" ]]; then
+            echo "Error: Set HUB_APP_URL and AUTOMATION_CRON_SECRET in GitHub Repository Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+          if [[ ! "${HUB_APP_URL}" =~ ^https:// ]]; then
+            echo "Error: HUB_APP_URL must start with https://"
+            exit 1
+          fi
+
+          ENDPOINT="${HUB_APP_URL%/}/api/automations/github-trigger"
+
+          if [[ "${ACTION}" == "run_workflow" ]]; then
+            PAYLOAD="$(jq -n \
+              --arg action "${ACTION}" \
+              --arg workflowId "${WORKFLOW_ID}" \
+              --arg inputSummary "${INPUT_SUMMARY}" \
+              '{action: $action, workflowId: $workflowId, inputSummary: $inputSummary}')"
+          else
+            PAYLOAD="$(jq -n \
+              --arg action "${ACTION}" \
+              --arg inputSummary "${INPUT_SUMMARY}" \
+              '{action: $action, inputSummary: $inputSummary}')"
+          fi
+
+          echo "Triggering action '${ACTION}'..."
+          curl --fail-with-body --silent --show-error \
+            --max-time 120 \
+            -X POST "${ENDPOINT}" \
+            -H "Content-Type: application/json" \
+            -H "Authorization: Bearer ${AUTOMATION_CRON_SECRET}" \
+            -d "${PAYLOAD}"
+          echo ""
+          echo "GitHub Actions automation completed."

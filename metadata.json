@@ -1,0 +1,6 @@
+{
+  "name": "Cashfree Merchant Intelligence Hub",
+  "description": "Independent Product Marketing and Merchant Intelligence workspace connecting merchant problems to Cashfree product knowledge, investigations, solution mapping, education, and GTM automation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
